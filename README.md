@@ -1,8 +1,16 @@
-# KontenKit 1.4 for EffectCraft
+# KontenKit 1.6 for EffectCraft
 
 English ScriptUI panel for product spots, kinetic typography and 2D explainers. Tested headlessly on EffectCraft 0.27.0 for Windows. No third-party effects needed.
 
 ## Try it in a new composition
+
+For the square interface study, open **Type → Build Sleep UI / 1:1** after loading the panel. The end title also sets the sender name. This 334-frame study uses editable Segoe UI text and shape layers, not the reference movie. Inspect `Morph / control` for the animated shape size, roundness, color and rotation. Segoe UI and Segoe UI Semibold are recommended; other fonts can change the spacing. Select **Silent** to skip SFX.
+
+## Library and Auto SFX
+
+- **Library → Insert at Playhead** creates a chat bubble, button, answer chip, clock (whole hours 1–12), stats card or moon badge. Move the selected parent shape; edit its text separately. The caption is fitted at insertion. These are built-in vector components, not a browser for importing arbitrary files.
+- **Build Clock Quiz / 9:16** adds a new 10-second Indonesian quiz with a pause for guessing and a timed answer. Use **Silent** if the sound pack is not configured.
+- **SFX → Auto SFX** works on the composition or selected layers. It recognizes KontenKit component names, the Sleep UI timeline, text reveals and some large transform moves. It is rule-based, not audio analysis. It skips candidates within 0.32 seconds of existing `SFX ` audio layer starts. Keep generated layer names for best results. The new WAV layers are independent; move them manually after retiming a scene or undo and run again.
 
 1. Keep `KontenKit.jsx` and `KontenKit-SFX/` together. Use **File → Scripts → Run Script File…** on the JSX for a floating panel, or **Install ScriptUI Panel…** for a dockable copy under **Window**. If upgrading, close the previous panel and reopen the installed version.
 2. Installation copies the panel, not its sibling WAV folder. In **SFX → Choose SFX Folder…**, select the original `KontenKit-SFX` directory. Keep the WAV files available to projects using them. The panel remembers this location.

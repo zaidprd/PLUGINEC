@@ -1,4 +1,4 @@
-// Konten Kit v1.4 - Studio, SFX and motion tools for EffectCraft
+// Konten Kit v1.6 - Interface motion, Library and SFX for EffectCraft
 // Install via File > Scripts > Install ScriptUI Panel..., then open from Window.
 (function (thisObj) {
     var TITIK = "Zoom Target", KAMERA = "Zoom Rig", AREA = "Highlight Area";
@@ -760,6 +760,15 @@
             throw new Error("Cannot import "+name+".wav. Choose your KontenKit-SFX folder.");
         }
     }
+    function placeSound(c,item,name,db,time) {
+        var l=c.layers.add(item);
+        l.name=namaBaru(c,"SFX "+name);
+        l.startTime=time;
+        span(l,time,Math.min(item.duration,c.duration-time));
+        l.property("ADBE Audio Group").property("ADBE Audio Levels").setValue([db,db]);
+        l.moveToEnd();
+        return l;
+    }
     function addSound(name,db,atLayers) {
         var c=compAktif(), times=[], selected=c.selectedLayers;
         if(atLayers) {
@@ -775,15 +784,91 @@
         app.beginUndoGroup("Konten Kit: SFX "+name);
         try {
             var item=soundSource(name);
-            for(var k=0;k<times.length;k++){
-                var l=c.layers.add(item);
-                l.name=namaBaru(c,"SFX "+name);
-                l.startTime=times[k];
-                span(l,times[k],Math.min(item.duration,c.duration-times[k]));
-                l.property("ADBE Audio Group").property("ADBE Audio Levels").setValue([db,db]);
-                l.moveToEnd();
+            for(var k=0;k<times.length;k++) placeSound(c,item,name,db,times[k]);
+        } finally { app.endUndoGroup(); }
+    }
+    // One cue per significant move, not per key. For a sweep align the peak, not the beginning.
+    function autoSound(db,selectedOnly) {
+        var c=compAktif(), candidates=[], occupied=[], layers=[], i;
+        if(selectedOnly && !c.selectedLayers.length) throw new Error("Select animated layers first.");
+        for(i=1;i<=c.numLayers;i++){
+            var l=c.layer(i);
+            if(l.hasAudio && /^SFX /.test(l.name)) occupied.push(l.inPoint);
+            else if(!selectedOnly || l.selected) layers.push(l);
+        }
+        function cue(name,time,priority) {
+            if(time>=0 && time<c.duration) candidates.push({name:name,time:time,priority:priority});
+        }
+        function scan(layer){
+            if(!(layer instanceof AVLayer) || !layer.enabled || layer.adjustmentLayer || !layer.hasVideo) return;
+            var name=layer.name, t=layer.inPoint;
+            if(name==="Morph / control"){
+                // Use this card's actual size keys, including after a timeline shift.
+                var groups=layer.property("ADBE Root Vectors Group");
+                if(!groups || !groups.numProperties) return;
+                var g=groups.property(1).property("ADBE Vectors Group");
+                if(!g || !g.numProperties) return;
+                var size=g.property(1).property("ADBE Vector Rect Size");
+                if(!size || size.numKeys<15) return;
+                cue("Tap",size.keyTime(2),4);
+                cue("Sweep",size.keyTime(6)-.28,4);
+                cue("Glass",size.keyTime(10),4);
+                cue("Sweep",size.keyTime(15)-.28,4);
+                return;
+            }
+            if(name==="Incoming" || name==="Reply") { cue("Pop",t,4); return; }
+            if(name==="Rest"){ cue("Glass",t,4); return; }
+            if(name==="Graph / Light"){ cue("Tap",t,4); return; }
+            if(/^KK UI \/ /.test(name)){
+                cue(/Answer/.test(name)?"Glass":/Clock|Button/.test(name)?"Tap":"Pop",t,4);
+                return;
+            }
+            if(layer.parent || name==="Pointer" || name==="Moon" || name==="Moon well") return;
+            if(layer instanceof TextLayer){
+                var group=layer.property("ADBE Text Properties").property("ADBE Text Animators");
+                for(var j=1;j<=group.numProperties;j++){
+                    var a=group.property(j);
+                    if(!/^KK .* In$/.test(a.name)) continue;
+                    var selectors=a.property("ADBE Text Selectors");
+                    if(!selectors.numProperties) continue;
+                    var offset=selectors.property(1).property("ADBE Text Percent Offset");
+                    if(offset && offset.numKeys) cue("Tap",offset.keyTime(1),2);
+                }
+            }
+            var p=tf(layer,"ADBE Position"),s=tf(layer,"ADBE Scale");
+            if(s.numKeys>=2 && s.keyTime(1)>=t && s.keyTime(2)<layer.outPoint){
+                var delta=s.keyValue(2)[0]-s.keyValue(1)[0];
+                if(delta>10 && s.numKeys===4 && s.keyValue(2)[0]>s.keyValue(4)[0]){
+                    cue("Land",s.keyTime(2),3); return;
+                }
+                if(delta>10){cue("Pop",s.keyTime(1),2); return;}
+            }
+            if(p.numKeys>=2 && p.keyTime(1)>=t && p.keyTime(2)<layer.outPoint){
+                var from=p.keyValue(1),to=p.keyValue(2);
+                var travel=Math.abs(from[0]-to[0])+Math.abs(from[1]-to[1]);
+                if(travel>=Math.min(c.width,c.height)*.12)
+                    cue("Sweep",Math.max(t,(p.keyTime(1)+p.keyTime(2))/2-.28),1);
+            }
+        }
+        for(i=0;i<layers.length;i++) scan(layers[i]);
+        candidates.sort(function(a,b){return b.priority-a.priority || a.time-b.time;});
+        var plan=[];
+        for(i=0;i<candidates.length;i++){
+            var event=candidates[i], clear=true;
+            for(var j=0;j<occupied.length;j++) if(Math.abs(occupied[j]-event.time)<.32) clear=false;
+            if(clear){plan.push(event);occupied.push(event.time);}
+        }
+        if(!plan.length) return 0;
+        app.beginUndoGroup("Konten Kit: Auto SFX");
+        try {
+            var sources={};
+            for(i=0;i<plan.length;i++) sources[plan[i].name]=soundSource(plan[i].name);
+            for(i=0;i<plan.length;i++){
+                var e=plan[i];
+                placeSound(c,sources[e.name],e.name,db,e.time);
             }
         } finally { app.endUndoGroup(); }
+        return plan.length;
     }
     // This recipe intentionally uses the same actions as the panel. Only static
     // artwork, copy placement, layer selection and cue times are specific to the demo.
@@ -894,14 +979,319 @@
             return c;
         } finally { app.endUndoGroup(); }
     }
+    // UI study: key times are frame numbers in the 30 fps reference, not seconds.
+    function interfaceDemo(brand,withSound) {
+        if (!brand || !/\S/.test(brand)) throw new Error("Enter an end title.");
+        app.beginUndoGroup("Konten Kit: Interface study");
+        try {
+            if(withSound) soundSource("Tap");
+            var c=app.project.items.addComp("KK / Sleep UI",720,720,1,334/30,30);
+            c.openInViewer();
+            var white=[1,1,1], ink=[.14,.14,.16], grey=[.6,.6,.62], blue=[.04,.52,.98];
+            var sky=[.43,.71,.95], black=[.05,.05,.05], paper=[.949,.949,.949];
+            function propKeys(p,rows) {
+                var keys=[];
+                for(var i=0;i<rows.length;i++) keys.push([rows[i][0]/30,rows[i][1]]);
+                motionKeys(p,keys);
+            }
+            function motion(l,key,rows) { propKeys(tf(l,"ADBE "+key),rows); }
+            function place(l,a,b,x,y) {
+                span(l,a/30,(b-a)/30);
+                tf(l,"ADBE Position").setValue([x,y]);
+                return l;
+            }
+            function shadow(l,opacity,distance,softness,color) {
+                var fx=l.property("ADBE Effect Parade").addProperty("ADBE Drop Shadow");
+                fx.property(1).setValue(color.concat([1]));
+                fx.property(2).setValue(opacity);
+                fx.property(3).setValue(180);
+                fx.property(4).setValue(distance);
+                fx.property(5).setValue(softness);
+            }
+            function tile(name,a,b,x,y,w,h,r,color) {
+                var l=place(bentukBaru(c,name),a,b,x,y);
+                var g=isiGrup(l),rect=g.addProperty("ADBE Vector Shape - Rect");
+                rect.property("ADBE Vector Rect Size").setValue([w,h]);
+                rect.property("ADBE Vector Rect Roundness").setValue(r);
+                isiWarna(g,color,100);
+                return l;
+            }
+            function contents(l) {
+                return l.property("ADBE Root Vectors Group").property(1).property("ADBE Vectors Group");
+            }
+            function resize(l,rows) { propKeys(contents(l).property(1).property("ADBE Vector Rect Size"),rows); }
+            function scale(l,rows) {
+                var values=[];
+                for(var i=0;i<rows.length;i++) values.push([rows[i][0],[rows[i][1],rows[i][1]]]);
+                motion(l,"Scale",values);
+            }
+            function fade(l,a,b,n) {
+                motion(l,"Opacity",[[a,0],[a+n,100],[b-n,100],[b,0]]);
+            }
+            function text(s,a,b,x,y,width,color,bold) {
+                var l=place(teksBaru(c,s,s,80,color,true),a,b,x,y);
+                var p=l.property("ADBE Text Properties").property("ADBE Text Document"),d=p.value;
+                d.font=bold?"SegoeUI-Semibold":"SegoeUI";
+                d.tracking=bold?-35:-25;
+                p.setValue(d);
+                var box=l.sourceRectAtTime(a/30,false), size=100*width/Math.max(1,box.width);
+                tf(l,"ADBE Anchor Point").setValue([box.left+box.width/2,box.top+box.height/2]);
+                tf(l,"ADBE Scale").setValue([size,size,100]);
+                return l;
+            }
+            function path(name,a,b,x,y,points,color,stroke) {
+                var l=place(bentukBaru(c,name),a,b,x,y), g=isiGrup(l), shape=new Shape();
+                shape.vertices=points; shape.closed=true;
+                g.addProperty("ADBE Vector Shape - Group").property("ADBE Vector Shape").setValue(shape);
+                if(stroke) garis(g,ink,2.2);
+                isiWarna(g,color,100);
+                return l;
+            }
+            function moon(a,b,x,y,r,color) {
+                var pts=[],i,angle;
+                for(i=0;i<=36;i++){
+                    angle=(-90-270*i/36)*Math.PI/180;
+                    pts.push([r*Math.cos(angle),r*Math.sin(angle)]);
+                }
+                // Concave inner arc joins the two tips.
+                for(i=1;i<25;i++){
+                    var t=i/25, u=1-t;
+                    pts[36+i]=[r*(u*u-.52*u*t),r*(.52*u*t-t*t)];
+                }
+                return path("Moon",a,b,x,y,pts,color,false);
+            }
+            var l, i;
+            tile("Day",0,260,360,360,720,720,0,paper);
+            // Message expands from a typing indicator, then dips before the control arrives.
+            l=tile("Incoming",0,43,360,364,238,62,32,[.9,.9,.91]);
+            resize(l,[[0,[90,56]],[6,[252,68]],[11,[237,62]],[36,[237,62]],[40,[169,38]],[43,[364,88]]]);
+            motion(l,"Position",[[0,[360,364]],[34,[360,364]],[40,[360,445]],[43,[360,358]]]);
+            l=path("Incoming tail",3,38,267,392,[[-9,-11],[17,-3],[-2,17],[0,6]],[.9,.9,.91],false);
+            fade(l,3,38,3);
+            l=text(brand,2,38,311,318,Math.min(150,Math.max(50,brand.length*9)),grey,false);
+            fade(l,2,38,5);
+            l=text("Yo bro go to sleep",4,41,360,364,196,ink,false);
+            fade(l,4,41,4);
+            motion(l,"Position",[[33,[360,364]],[40,[360,445]]]);
+            // The same surface turns from a horizontal pill into a vertical control,
+            // expands into the sleep report, then collapses to the alarm.
+            var surface=tile("Morph / control",41,218,360,360,350,84,44,white);
+            resize(surface,[[41,[192,30]],[45,[371,99]],[50,[349,84]],[76,[349,84]],
+                [79,[288,116]],[83,[102,398]],[90,[110,342]],[105,[110,353]],
+                [110,[410,306]],[115,[462,292]],[122,[442,282]],[183,[442,282]],
+                [190,[387,235]],[195,[250,59]],[201,[286,68]],[211,[286,68]],[217,[313,56]]]);
+            motion(surface,"Position",[[41,[360,433]],[46,[360,350]],[51,[360,360]],
+                [210,[360,360]],[217,[360,194]]]);
+            motion(surface,"Rotate Z",[[78,0],[81,-17],[86,3],[91,0],[105,0],[109,7],[114,0]]);
+            propKeys(contents(surface).property(1).property("ADBE Vector Rect Roundness"),[[78,44],[85,55],[105,55],[115,26],[186,26],[198,35]]);
+            propKeys(contents(surface).property(2).property("ADBE Vector Fill Color"),[[76,white],[84,[.79,.79,.79]],
+                [105,[.79,.79,.79]],[112,white],[187,white],[196,[.17,.17,.18]]]);
+            shadow(surface,17,6,27,[0,0,0]);
+            l=text("Can't sleep?",44,80,326,357,190,ink,true);
+            fade(l,44,80,4);
+            l=tile("Moon well",44,80,477,358,70,70,35,[.88,.88,.89]);
+            scale(l,[[44,5],[50,108],[54,100],[75,100],[80,0]]);
+            l=moon(45,80,478,358,18,[.4,.09,.92]);
+            scale(l,[[45,0],[52,100],[75,100],[80,0]]);
+            l=tile("Sleep level",83,110,360,467,110,138,55,sky);
+            resize(l,[[83,[103,105]],[89,[110,127]],[98,[110,248]],[104,[110,217]],[109,[171,184]]]);
+            motion(l,"Position",[[83,[360,482]],[89,[360,473]],[98,[360,411]],[104,[360,426]],[109,[360,388]]]);
+            l=tile("Level edge",84,108,360,440,110,109,0,sky);
+            resize(l,[[84,[107,35]],[89,[110,59]],[98,[110,190]],[104,[110,152]],[108,[110,140]]]);
+            motion(l,"Position",[[84,[360,454]],[89,[360,439]],[98,[360,382]],[104,[360,399]],[108,[360,390]]]);
+            l=moon(84,110,360,470,23,white);
+            fade(l,84,110,3);
+            l=text("Sleep",110,192,360,247,67,grey,false); fade(l,110,192,5);
+            l=text("6h 7m",111,156,360,315,174,ink,true); fade(l,111,156,7);
+            var labels=["Light","Mid","Deep"], hours=["1h 22m","3h 49m","2h 55m"];
+            var colors=[[.66,.82,.99],sky,[.13,.53,.9]];
+            for(i=0;i<3;i++){
+                var x=224+132*i, row=307+54*i, dest=294+94*i, h=[104,164,140][i], delay=i*2;
+                l=tile("Phase / "+labels[i],111+delay,192,x,399,78,26,13,colors[i]);
+                scale(l,[[111+delay,0],[119+delay,100],[184,100],[192,0]]);
+                motion(l,"Position",[[146+delay,[x,399]],[160+delay,[200,row]]]);
+                l=text(labels[i],115+delay,190,x,434,[47,34,52][i],ink,false);
+                fade(l,115+delay,190,5);
+                motion(l,"Position",[[146+delay,[x,434]],[160+delay,[200,row]]]);
+                var base=tf(l,"ADBE Scale").value[0];
+                scale(l,[[146+delay,base],[160+delay,base*.64]]);
+                l=text(hours[i],117+delay,191,x,462,60,grey,false);
+                fade(l,117+delay,191,4);
+                motion(l,"Position",[[147+delay,[x,462]],[161+delay,[dest,462]]]);
+                base=tf(l,"ADBE Scale").value[0];
+                scale(l,[[147+delay,base],[161+delay,base*.76]]);
+                l=tile("Time dot",117+delay,153+delay,x-42,462,9,9,5,colors[0]);
+                fade(l,117+delay,153+delay,4);
+                l=tile("Graph / "+labels[i],153+delay,191,dest,440,11,h,6,colors[i]);
+                resize(l,[[153+delay,[11,1]],[167+delay,[11,h]],[184,[11,h]],[191,[11,1]]]);
+                motion(l,"Position",[[153+delay,[dest,440]],[167+delay,[dest,440-h/2]],[184,[dest,440-h/2]],[191,[dest,440]]]);
+            }
+            function alarmPart(l,x,y) {
+                fade(l,194,217,4);
+                motion(l,"Position",[[210,[x,y]],[217,[x,y-166]]]);
+            }
+            alarmPart(text("Alarm",194,217,337,366,40,sky,false),337,366);
+            alarmPart(text("7:00am",194,217,419,359,112,sky,false),419,359);
+            alarmPart(tile("Clock",194,217,255,361,31,31,16,sky),255,361);
+            for(i=-1;i<=1;i+=2) alarmPart(tile("Bell",194,217,255+i*11,348,11,8,4,sky),255+i*11,348);
+            alarmPart(tile("Hour",194,217,255,356,2,12,1,ink),255,356);
+            alarmPart(tile("Minute",194,217,251,361,10,2,1,ink),251,361);
+            var reply=tile("Reply",216,260,360,360,325,56,28,blue);
+            motion(reply,"Position",[[216,[360,540]],[223,[360,346]],[228,[360,360]]]);
+            scale(reply,[[216,80],[226,100],[253,100],[259,62]]);
+            l=path("Reply tail",225,257,505,386,[[-14,-7],[4,-7],[8,14]],blue,false);
+            fade(l,225,257,3);
+            l=text("Finally, I got some sleep",218,259,360,360,253,white,false);
+            motion(l,"Position",[[218,[360,480]],[223,[360,346]],[228,[360,360]]]);
+            fade(l,218,259,5);
+            // Hand-drawn pointer with a separate rotation track, hidden during each hold.
+            var hand=[[-4,-22],[-2,-25],[2,-25],[4,-22],[4,-9],[7,-11],[10,-10],[11,-7],
+                [14,-8],[17,-6],[17,-3],[20,-4],[23,-1],[22,8],[17,18],[17,22],
+                [-6,22],[-7,18],[-19,4],[-19,1],[-16,-1],[-12,0],[-5,7]];
+            l=path("Pointer",0,220,360,360,hand,white,true);
+            motion(l,"Position",[[0,[246,300]],[13,[361,204]],[29,[514,293]],[40,[478,501]],[50,[460,456]],
+                [59,[251,274]],[65,[199,346]],[76,[365,447]],[87,[248,421]],[98,[226,369]],
+                [105,[272,353]],[117,[436,197]],[130,[531,272]],[145,[529,278]],[157,[502,348]],
+                [170,[545,249]],[182,[480,225]],[198,[393,482]],[208,[436,460]],[219,[369,563]]]);
+            motion(l,"Rotate Z",[[0,45],[30,33],[44,180],[62,0],[80,81],[100,-72],[120,46],[160,100],[200,180],[219,225]]);
+            motion(l,"Opacity",[[0,0],[4,100],[38,100],[45,0],[53,0],[60,100],[77,100],[84,0],[91,0],[95,100],[108,100],[114,0],[144,0],[150,100],[155,0],[167,0],[171,100],[181,0],[191,0],[198,100],[207,100],[217,0]]);
+            for(i=0;i<3;i++){
+                var crease=tile("Finger",0,220,360,360,2,11,1,ink);
+                crease.parent=l;
+                tf(crease,"ADBE Position").setValue([i*6,9]);
+                tf(crease,"ADBE Rotate Z").setValue(0);
+                var opacity=tf(l,"ADBE Opacity"), rows=[];
+                for(var j=1;j<=opacity.numKeys;j++) rows.push([opacity.keyTime(j)*30,opacity.keyValue(j)]);
+                motion(crease,"Opacity",rows);
+            }
+            tile("Night",260,334,360,360,720,720,0,black);
+            var badge=tile("Rest",260,297,360,360,160,160,41,[.46,.91,.94]);
+            shadow(badge,72,0,108,[.21,.9,1]);
+            function settle(l){
+                scale(l,[[260,192],[267,99],[280,75],[290,67],[296,9]]);
+            }
+            settle(badge);
+            function bed(x,y,w,h,r,col) {
+                var part=tile("Bed",260,296,360,360,w,h,r,col);
+                tf(part,"ADBE Anchor Point").setValue([-x,-y]);
+                settle(part);
+            }
+            bed(0,-31,70,23,5,white);
+            bed(-16,-22,26,9,4,[.46,.91,.94]);
+            bed(16,-22,26,9,4,[.46,.91,.94]);
+            bed(0,6,84,32,5,white);
+            bed(-39,13,6,25,3,white);
+            bed(39,13,6,25,3,white);
+            l=text(brand,295,334,360,360,307,white,true);
+            var size=tf(l,"ADBE Scale").value[0];
+            scale(l,[[295,size*2.6],[301,size*1.6],[315,size],[333,size*.94]]);
+            shadow(l,62,0,36,white);
+            c.time=0;
+            if(withSound) autoSound(-6,false);
+            for(i=1;i<=c.numLayers;i++) c.layer(i).selected=false;
+            return c;
+        } finally { app.endUndoGroup(); }
+    }
+
+    var libraryItems=[["Chat bubble","Chat"],["Action button","Button"],["Answer chip","Answer"],
+                      ["Analog clock","Clock"],["Stats card","Stats"],["Moon badge","Moon"]];
+    function insertAsset(kind,caption,hour,frames,yFraction) {
+        var c=compAktif(), t=c.time, d=studioDuration(c,frames);
+        var u=Math.min(c.width,c.height)/1080, x=c.width/2, y=c.height*(yFraction||.5);
+        var ink=[.045,.085,.19],blue=[.035,.36,.91],white=[1,1,1],mint=[.68,.97,.84];
+        var known=false;
+        for(var i=0;i<libraryItems.length;i++) if(libraryItems[i][1]===kind) known=true;
+        if(!known) throw new Error("Choose a library item.");
+        if(kind==="Clock"){
+            hour=motionFrames(hour,"Hour",1);
+            if(hour>12) throw new Error("Hour must be 1 to 12.");
+        }
+        app.beginUndoGroup("Konten Kit: Insert "+kind);
+        try {
+            var root=span(bentukBaru(c,namaBaru(c,"KK UI / "+kind)),t,d);
+            tf(root,"ADBE Position").setValue([x,y]);
+            function rect(dx,dy,w,h,r,col,angle){
+                var g=root.property("ADBE Root Vectors Group").addProperty("ADBE Vector Group");
+                var parts=g.property("ADBE Vectors Group");
+                var shape=parts.addProperty("ADBE Vector Shape - Rect");
+                shape.property("ADBE Vector Rect Size").setValue([w*u,h*u]);
+                shape.property("ADBE Vector Rect Position").setValue([dx*u,dy*u]);
+                shape.property("ADBE Vector Rect Roundness").setValue(r*u);
+                isiWarna(parts,col,100);
+                if(angle) g.property("ADBE Vector Transform Group").property("ADBE Vector Rotation").setValue(angle);
+            }
+            function labelAsset(value,dy,maxWidth,size,color){
+                var l=span(teksBaru(c,root.name+" / Text",value,size*u,color,true),t,d);
+                var p=l.property("ADBE Text Properties").property("ADBE Text Document"),doc=p.value;
+                doc.font="SegoeUI-Semibold"; doc.tracking=-25; p.setValue(doc);
+                var box=l.sourceRectAtTime(t,false);
+                tf(l,"ADBE Anchor Point").setValue([box.left+box.width/2,box.top+box.height/2]);
+                tf(l,"ADBE Position").setValue([x,y+dy*u]);
+                var scale=Math.min(100,100*maxWidth*u/Math.max(1,box.width));
+                tf(l,"ADBE Scale").setValue([scale,scale]);
+                l.parent=root;
+            }
+            // EC draws the first vector group on top. Add the detail before its backing.
+            if(kind==="Clock"){
+                rect(0,0,33,33,17,blue);
+                rect(0,-76,28,168,14,blue,hour*30);
+                rect(0,-105,15,215,8,ink);
+                for(var tick=0;tick<12;tick++) rect(0,-236,11,tick%3?22:37,5,ink,tick*30);
+                rect(0,0,548,548,274,white);
+                rect(0,0,576,576,288,ink);
+            } else if(kind==="Moon"){
+                rect(55,-51,198,198,99,ink);
+                rect(0,0,218,218,109,white);
+                rect(0,0,360,360,104,ink);
+            } else if(kind==="Stats"){
+                var heights=[60,102,74,126,93,158,118];
+                for(var b=0;b<heights.length;b++)
+                    rect((b-3)*95,174-heights[b]/2,48,heights[b],21,b===5?blue:[.69,.81,.98]);
+                rect(0,0,816,456,72,white);
+                labelAsset(caption||"7 days",-120,680,70,ink);
+            } else {
+                var bg=kind==="Button"?blue:kind==="Answer"?mint:white;
+                rect(0,0,804,166,83,bg);
+                if(kind==="Chat") rect(-337,58,60,97,17,bg);
+                labelAsset(caption||kind,0,700,64,kind==="Button"?white:ink);
+            }
+            var fx=root.property("ADBE Effect Parade").addProperty("ADBE Drop Shadow");
+            fx.property(2).setValue(14); fx.property(3).setValue(180);
+            fx.property(4).setValue(10*u); fx.property(5).setValue(35*u);
+            var rise=Math.min(.35,d*.5);
+            motionKeys(tf(root,"ADBE Scale"),[[t,[0,0]],[t+rise*.75,[104,104]],[t+rise,[100,100]]]);
+            var old=c.selectedLayers;
+            for(var n=0;n<old.length;n++) old[n].selected=false;
+            root.selected=true;
+            return root;
+        } finally { app.endUndoGroup(); }
+    }
+    function quizDemo(withSound) {
+        app.beginUndoGroup("Konten Kit: Clock quiz");
+        try {
+            if(withSound) soundSource("Tap");
+            var c=app.project.items.addComp("KK / Tebak Jam",1080,1920,1,10,30);
+            c.openInViewer();
+            studioBackground("pearl",300);
+            insertAsset("Chat","Sekarang jam berapa?",7,300,.19);
+            c.time=.7; insertAsset("Clock","",7,279,.45);
+            c.time=1.5; insertAsset("Button","A. 07.00       B. 12.00",7,135,.71);
+            c.time=6; insertAsset("Answer","A. Pukul 07.00",7,120,.69);
+            c.time=6.8; insertAsset("Chat","Jarum pendek di angka 7.",7,96,.81);
+            if(withSound) autoSound(-6,false);
+            c.time=0;
+            return c;
+        } finally { app.endUndoGroup(); }
+    }
     $.global.KontenKit = { buatTitik: buatTitik, zoom: zoom, normal: normal, hapus: hapusSemua,
+        insertAsset:insertAsset,autoSound:autoSound,quizDemo:quizDemo,
         judul: judul, tandaiArea: tandaiArea, sorot: sorot,
         studioBackground:studioBackground, glassCard:glassCard, orbit:orbit, portal:portal,
-        addSound:addSound, water:water, typeCue:typeCue, waterDemo:waterDemo,
+        addSound:addSound, water:water, typeCue:typeCue, waterDemo:waterDemo, interfaceDemo:interfaceDemo,
         motionReveal: motionReveal, motionFocus: motionFocus, productMove: productMove };
 
     // ===== TAMPILAN PANEL =====
-    var win = thisObj instanceof Panel ? thisObj : new Window("palette", "Konten Kit 1.4", undefined, { resizeable: true });
+    var win = thisObj instanceof Panel ? thisObj : new Window("palette", "Konten Kit 1.6", undefined, { resizeable: true });
     win.orientation = "column";
     win.alignChildren = ["fill", "top"];
     win.spacing = 8;
@@ -945,6 +1335,19 @@
         };
     }
 
+    var library=tab("Library");
+    var libraryKind=pilihan(library,"Component",libraryItems,0);
+    var libraryText=isian(library,"Caption","Hello!");
+    var libraryHour=isian(library,"Clock hour","7");
+    var libraryLength=isian(library,"Length (frames)","90");
+    tombol(library,"Insert at Playhead","libraryInsert",function(){
+        insertAsset(libraryKind(),libraryText.text,libraryHour.text,libraryLength.text);
+    },"Move the selected shape. Edit its child text separately.");
+    var quizAudio=pilihan(library,"Quiz audio",[["With SFX",true],["Silent",false]],0);
+    tombol(library,"Build Clock Quiz / 9:16","buildQuiz",function(){
+        quizDemo(quizAudio());
+    },"Clock quiz created in a new composition.");
+
     var typePanel=tab("Type");
     label(typePanel,"Select editable text. Set the playhead.");
     var typeStyle=pilihan(typePanel,"Preset",typeStyles,0);
@@ -957,8 +1360,11 @@
         typeCue(typeStyle(),typeFrames.text,true,typeGap.text);
     },"Exit added at the playhead.");
     label(typePanel,"Adjust timing in Range Selector > Offset.");
-    label(typePanel,"Try a new 12-second vertical composition.");
+    var endBrand=isian(typePanel,"End title","KontenKit");
     var demoAudio=pilihan(typePanel,"Demo audio",[["With SFX",true],["Silent",false]],0);
+    tombol(typePanel,"Build Sleep UI / 1:1","buildSleep",function(){
+        interfaceDemo(endBrand.text,demoAudio());
+    },"Sleep UI created. Press Space to preview.");
     tombol(typePanel,"Build Water Demo","buildWater",function(){
         waterDemo(demoAudio());
     },"Demo created. Use Space to preview.");
@@ -991,6 +1397,12 @@
     for(var si=0;si<sounds.length;si++) soundChoices.push([sounds[si],sounds[si]]);
     var effectName=pilihan(sound,"Sound",soundChoices,0);
     var gain=pilihan(sound,"Level",[["Soft (-12 dB)",-12],["Normal (-6 dB)",-6],["Full (0 dB)",0]],1);
+    var scope=pilihan(sound,"Auto scope",[["Composition",false],["Selected layers",true]],0);
+    var autoButton=sound.add("button",undefined,"Auto SFX",{name:"autoSfx"});
+    autoButton.onClick=function(){
+        try { pesan("Auto SFX: "+autoSound(gain(),scope())+" new cues."); }
+        catch(err){pesan(err.message);}
+    };
     tombol(sound,"Add at Playhead","sfxPlayhead",function(){
         addSound(effectName(),gain(),false);
     },"Sound added at the playhead.");
@@ -1069,7 +1481,7 @@
     tombolSorot("Dim Outside", "gelap", "Gelap");
 
     tabs.selection = 0;
-    status = win.add("statictext", undefined, "Konten Kit 1.4  /  Studio + SFX", { multiline: true, name: "status" });
+    status = win.add("statictext", undefined, "Konten Kit 1.6  /  Library + Auto SFX", { multiline: true, name: "status" });
     status.preferredSize = [250, 40];
 
     if (win instanceof Window) { win.center(); win.show(); }
