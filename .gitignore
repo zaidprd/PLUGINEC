@@ -1,0 +1,16 @@
+﻿# Private credentials and local experiments must never be pushed.
+.env
+.env.*
+!.env.example
+/*.mp4
+/*.ecproj
+/Intro-ZAID/
+/NARA-Move/
+/ZAID_PRD_intro_v2_proyek/
+/rapikan.jsx
+/riset-reel/*
+!/riset-reel/ARAH.md
+!/riset-reel/FITUR-DAN-ASET.md
+# Generated gallery test; Gallery.ecproj is a deliberate editable showcase.
+/KontenKit/KontenKit-Vectors/Vector-check.ecproj
+/KontenKit/KontenKit-Vectors/Vector-check.png

@@ -1,5 +1,11 @@
 # KontenKit — PRD dan panduan melanjutkan proyek ZAID PRD
 
+> **Pembaruan handoff setelah v1.6:** AI lain telah memindahkan panel ke `KontenKit/KontenKit.jsx` dan menambah fitur v1.7 (Slider Air, Water, Intro, galeri 16 vektor) serta laporan lokal `riset-reel/ARAH.md` dan `riset-reel/FITUR-DAN-ASET.md`. Baca `KontenKit/README.md` dan jalankan tes di folder baru. Riwayat v1.6 di bawah tetap berguna, tetapi path dan versi pada bagian awalnya sudah tidak mutakhir.
+>
+> **Koreksi bukti riset:** survei Apify pertama hanya mengambil metadata tujuh Reel dan thumbnail; agent pertama **belum melihat motion atau mendengar audio** ketika menyimpulkan gaya. AI lain kemudian membuat laporan frame-by-frame dari salinan video lokal; catatan gerak di `riset-reel/ARAH.md` adalah hasil kajian tersebut, **bukan verifikasi audio**. Suara referensi belum didengar; seluruh usulan SFX/ambience di laporan adalah rancangan, bukan transkripsi. Jangan unggah MP4, still frame atau audio referensi, jangan meniru secara identik. Tujuh URL dan cue frame tercatat di `riset-reel/ARAH.md`.
+>
+> **Audio proyek intro lokal:** `Intro-ZAID/ZAID-Glass-Control.ecproj` mempunyai precomp `SUARA` berisi WAV aktif. `ZAID PRD - Motion with Purpose.mp4` yang selesai sebelumnya berisi AAC stereo 48 kHz tetapi pelan (rata-rata −32,8 dB; puncak −8,2 dB menurut `ffmpeg volumedetect`). `ZAID-Glass-Control-preview.mp4` tidak memiliki stream audio. Pada screenshot Render Queue, baris kedua masih **Queued**; file output `_1.mp4` belum terlihat. Sebelum menyimpulkan render gagal audio, cek *nama file tepatnya*, apakah statusnya `Done`, stream lewat `ffprobe`, lalu monitor volume keluaran. Jangan render ulang 900 frame untuk diagnosis ini.
+
 **Pemilik:** Ahmad Zaid / ZAID PRD · **Baseline kode:** `c044c52` (v1.6) · **Status:** prototipe untuk diuji, bukan rilis Pro.
 
 **Bahasa:** diskusi dan edukasi dalam bahasa Indonesia; antarmuka plugin dalam bahasa Inggris.

@@ -1,0 +1,28 @@
+KontenKit 1.7 untuk EffectCraft di Windows
+
+PASANG
+1. Untuk intro ZAID, instal Instrument Serif Italic dari folder Font.
+   Jika Inter belum tersedia, ambil keluarga Inter dari https://fonts.google.com/specimen/Inter
+2. Simpan pekerjaan dan tutup EffectCraft. Tekan Win + R, tempel lokasi ini lalu tekan Enter
+   %APPDATA%\EffectCraft\Scripts\ScriptUI Panels
+   Buat folder tersebut jika belum tersedia.
+3. Salin tiga item berikut langsung ke dalam ScriptUI Panels
+   KontenKit.jsx
+   KontenKit-SFX
+   KontenKit-Vectors
+   Ketiganya harus berdampingan. Cadangkan versi lama jika ada.
+4. Buka EffectCraft lalu pilih Window > KontenKit.
+
+SLIDER AIR
+Buka komposisi video dan letakkan playhead. Pilih tab Slider > Tambah Slider.
+Default biru, bolak-balik, 2,5 detik. Untuk warna khusus pilih HEX sendiri lalu isi kode seperti #00A69B.
+Ke kanan mengisi jalur putih. Ke kiri mengosongkan jalur. Bolak-balik melakukan keduanya.
+Untuk mengedit, pilih satu layer KK / Slider Air di timeline utama, klik Baca Pengaturan,
+ubah warna, detik atau arah, lalu klik Perbarui Slider. Posisi luar tetap.
+Perbarui membangun ulang isi slider. Duplikat dahulu bila ingin menyimpan perubahan manual.
+Geser atau ubah ukuran dengan Position dan Scale di layer utama. Preset ini tanpa suara.
+
+INTRO R3
+Tab Intro > isi nama dan tagline > pilih audio > Build ZAID Intro.
+Klik dua kali grup TEKS untuk tulisan, GESER untuk slider intro, KACA untuk kartu.
+Kontrol di tab Slider berlaku untuk slider mandiri. Tab Water menambahkan tetesan dan riak.

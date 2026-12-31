@@ -1,14 +1,22 @@
-# KontenKit 1.6 for EffectCraft
+# KontenKit 1.7 for EffectCraft
 
 English ScriptUI panel for product spots, kinetic typography and 2D explainers. Tested headlessly on EffectCraft 0.27.0 for Windows. No third-party effects needed.
 
-**Continuing development?** Read [PRD.md](PRD.md) first (Indonesian). It records product decisions, the no-music requirement, release gates, and the next task. The current WAV pack has not passed the proposed Natural Only listening review.
+**Continuing development?** Read [PRD.md](../PRD.md) first (Indonesian). It records product decisions, the no-music requirement, release gates, and the next task. The current WAV pack has not passed the proposed Natural Only listening review.
 
 ## Try it in a new composition
 
 For the square interface study, open **Type → Build Sleep UI / 1:1** after loading the panel. The end title also sets the sender name. This 334-frame study uses editable Segoe UI text and shape layers, not the reference movie. Inspect `Morph / control` for the animated shape size, roundness, color and rotation. Segoe UI and Segoe UI Semibold are recommended; other fonts can change the spacing. Select **Silent** to skip SFX.
 
 ## Library and Auto SFX
+
+### Editable vector gallery
+
+Open a composition, run the current `KontenKit.jsx`, and open **Vectors**. Choose **ZAID PRD** or **Education**, or search by English name or Indonesian keyword (try `tanaman`, `kapal`, or `kursor`). Use Back and Next to browse four assets at a time. Set Size as a percentage of the shorter composition dimension, Length in frames and an optional Caption. Click the asset name to insert at the playhead. Expand **Contents** on the selected shape for paths, fills, strokes and transforms. A caption is a separate parented text layer.
+
+The 16 designs are embedded in the JSX. For previews, keep `KontenKit-Vectors` beside the JSX or use **Choose Thumbnail Folder...** to grant access to that folder for the session. The name buttons work even when previews are unavailable. [See the rendered gallery](KontenKit-Vectors/Gallery.png) or open [the editable EC gallery](KontenKit-Vectors/Gallery.ecproj).
+
+To customize artwork, edit a source SVG in VectorCraft, export a plain SVG and choose **Insert SVG File...**. This inserts a new copy. Embedded buttons keep their original artwork. Use simple paths and shapes with a viewBox or pixel dimensions. Add editable text via Caption. Advanced masks, gradients, filters and nested styling may translate differently. The importer rejects text, embedded images, use references, and elements EC reports as skipped. Each insert uses EffectCraft's `edit.pasteSvg` command.
 
 - **Library → Insert at Playhead** creates a chat bubble, button, answer chip, clock (whole hours 1–12), stats card or moon badge. Move the selected parent shape; edit its text separately. The caption is fitted at insertion. These are built-in vector components, not a browser for importing arbitrary files.
 - **Build Clock Quiz / 9:16** adds a new 10-second Indonesian quiz with a pause for guessing and a timed answer. Use **Silent** if the sound pack is not configured.
@@ -53,6 +61,7 @@ try {
         (Get-Content -Raw KontenKit.jsx)
         (Get-Content -Raw tests/MotionSmoke.jsx)
         (Get-Content -Raw tests/StudioSmoke.jsx)
+        (Get-Content -Raw tests/VectorSmoke.jsx)
     )
     & 'C:\Program Files\EffectCraft\effectcraft-cli.exe' script $fixture --empty
     if ($LASTEXITCODE -ne 0) { throw "EffectCraft smoke test failed." }
